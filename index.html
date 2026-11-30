@@ -1067,6 +1067,7 @@
     <froobaloo-next class="froobaloo-next" current="caseboard"></froobaloo-next>
     <div class="toast" id="toast"></div>
     <a class="kofi-link" href="https://ko-fi.com/jeremyt37" target="_blank" rel="noopener">&#9749; Support Caseboard on Ko-fi</a>
+    <button type="button" class="kofi-link" id="analyticsChoiceBtn">Analytics choice</button>
   </div>
 </dialog>
 
@@ -1182,7 +1183,7 @@
   // real published site can make the outbound request.
   var AMPLITUDE_API_KEY = '6ae928be8b28b6eb768a79b0fdf1fb3f'; // Amplitude project: Froobaloo (split by the game property)
   // Internal build number. Bump on every deploy; shown in the header label and sent as "build".
-  var BUILD_NUMBER = 40;
+  var BUILD_NUMBER = 41;
   var BUILD = 'b' + BUILD_NUMBER;
   function isAmplitudeConfigured() { return !!AMPLITUDE_API_KEY && AMPLITUDE_API_KEY.indexOf('YOUR-') !== 0; }
 
@@ -1657,7 +1658,7 @@
   // presence in AMPLITUDE_API_KEY the single source of truth for whether analytics
   // are live (no separate wrapper file to keep in sync).
   function loadAmplitudeOnce() {
-    if (amplitudeLoadStarted || !isAmplitudeConfigured()) return;
+    if (amplitudeLoadStarted || !isAmplitudeConfigured() || !analyticsAllowed_()) return;
     amplitudeLoadStarted = true;
     var s = document.createElement('script');
     s.src = 'https://cdn.amplitude.com/script/' + AMPLITUDE_API_KEY + '.js';
@@ -1674,8 +1675,14 @@
     document.head.appendChild(s);
   }
 
+  // Consent (Froobaloo hub kit): nothing is sent or loaded unless the player tapped Allow.
+  function analyticsAllowed_() {
+    var f = window.Froobaloo;
+    return !!(f && f.consent && f.consent.get() === 'yes');
+  }
+
   function track(name, props) {
-    if (!ANALYTICS_ENABLED || !ANALYTICS_EVENTS[name] || !isAmplitudeConfigured()) return;
+    if (!ANALYTICS_ENABLED || !ANALYTICS_EVENTS[name] || !isAmplitudeConfigured() || !analyticsAllowed_()) return;
     loadAmplitudeOnce();
     try {
       // game and build are set here, in the one place every event passes through.
@@ -1698,6 +1705,18 @@
 
   // Hops between Froobaloo games: Next up clicks, and arrivals from another game.
   addEventListener('froobaloo:next', function (e) { track('Next Game Clicked', e.detail); });
+
+  // Allow tapped (now or on a later visit): start the Amplitude script. Events before
+  // consent were never sent, so nothing is queued or replayed.
+  addEventListener('froobaloo:consent', function (e) {
+    if (e.detail && e.detail.value === 'yes') loadAmplitudeOnce();
+  });
+  var analyticsChoiceBtn = document.getElementById('analyticsChoiceBtn');
+  if (analyticsChoiceBtn) {
+    analyticsChoiceBtn.addEventListener('click', function () {
+      if (window.Froobaloo && window.Froobaloo.showConsent) window.Froobaloo.showConsent(true);
+    });
+  }
   (function () {
     try {
       var params = new URLSearchParams(location.search);
@@ -1795,6 +1814,7 @@
     render();
     if (!restored) track('Started Case');
     trackStandard_('Game Loaded');
+    if (!isTestPreview && window.Froobaloo && window.Froobaloo.showConsent) window.Froobaloo.showConsent();
     maybeAutoShowTutorial_(isTestPreview);
   }
 
