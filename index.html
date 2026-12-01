@@ -167,6 +167,17 @@
   /* Froobaloo hub badge and Next up card (from /kit/froobaloo.js). */
   .froobaloo-badge { align-self: center; color: var(--ink, inherit); }
   .froobaloo-next { display: block; margin-top: 14px; }
+  /* Email signup box (from /kit/froobaloo.js). --ink, --ink-soft and --focus come from the page theme.
+     The kit's button text is white, so the accent is a darker amber than the page accent. */
+  .froobaloo-signup {
+    display: block;
+    margin-top: 14px;
+    --panel: var(--tile);
+    --line: var(--tile-border);
+    --page: var(--surface);
+    --violet: #8a5a1a;
+    --tile-shadow: var(--tile-border);
+  }
 
   h1 {
     font-family: 'Fraunces', Georgia, serif;
@@ -1065,6 +1076,7 @@
       <button id="restartBtn">Restart this board</button>
     </div>
     <froobaloo-next class="froobaloo-next" current="caseboard"></froobaloo-next>
+    <froobaloo-signup class="froobaloo-signup" game="caseboard" location="results"></froobaloo-signup>
     <div class="toast" id="toast"></div>
     <a class="kofi-link" href="https://ko-fi.com/jeremyt37" target="_blank" rel="noopener">&#9749; Support Caseboard on Ko-fi</a>
     <button type="button" class="kofi-link" id="analyticsChoiceBtn">Analytics choice</button>
@@ -1183,7 +1195,7 @@
   // real published site can make the outbound request.
   var AMPLITUDE_API_KEY = '6ae928be8b28b6eb768a79b0fdf1fb3f'; // Amplitude project: Froobaloo (split by the game property)
   // Internal build number. Bump on every deploy; shown in the header label and sent as "build".
-  var BUILD_NUMBER = 41;
+  var BUILD_NUMBER = 42;
   var BUILD = 'b' + BUILD_NUMBER;
   function isAmplitudeConfigured() { return !!AMPLITUDE_API_KEY && AMPLITUDE_API_KEY.indexOf('YOUR-') !== 0; }
 
@@ -1644,7 +1656,7 @@
     'Started Case': 1, 'Tapped Tile': 1, 'Proceeded Early': 1, 'Cleared Case': 1,
     'Copied Result': 1, 'Restarted Case': 1, 'Opened Tutorial': 1, 'Completed Tutorial': 1,
     'Opened Archives': 1, 'Opened Reminders': 1, 'Share Clicked': 1,
-    'Next Game Clicked': 1, 'Arrived From Game': 1,
+    'Next Game Clicked': 1, 'Arrived From Game': 1, 'Email Signup Submitted': 1,
     'Game Loaded': 1, 'Game Completed': 1
   };
   var amplitudeLoadStarted = false;
@@ -1705,6 +1717,12 @@
 
   // Hops between Froobaloo games: Next up clicks, and arrivals from another game.
   addEventListener('froobaloo:next', function (e) { track('Next Game Clicked', e.detail); });
+
+  // The kit fires froobaloo:signup after a successful email signup. The detail holds only the
+  // game id and where the box sat, never the address.
+  addEventListener('froobaloo:signup', function (e) {
+    track('Email Signup Submitted', { location: (e.detail && e.detail.location) || 'results' });
+  });
 
   // Allow tapped (now or on a later visit): start the Amplitude script. Events before
   // consent were never sent, so nothing is queued or replayed.
