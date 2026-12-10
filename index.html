@@ -814,24 +814,6 @@
     margin: 0;
   }
 
-  .reminder-email-form {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .reminder-email-form input[type="email"] {
-    flex: 1 1 160px;
-    min-width: 0;
-    font: inherit;
-    font-size: 13px;
-    padding: 7px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--tile);
-    color: var(--ink);
-  }
-
   .reminder-status {
     font-size: 12px;
     color: var(--accent);
@@ -1112,22 +1094,18 @@
       <h2>Daily reminders</h2>
       <button type="button" class="modal-close" id="remindersCloseBtn">Close</button>
     </div>
-    <p>Opt in to be nudged when a new case opens. Pick either or both &mdash; you can turn them off any time.</p>
+    <p>Get a nudge when a new case opens. Pick either or both, and turn them off any time.</p>
 
     <div class="reminder-section">
       <div class="reminder-section-title">Browser notification</div>
-      <p class="reminder-section-copy">A push notification from this site, once a day. Works even when Caseboard isn&rsquo;t open (on most browsers &mdash; iPhone requires adding the site to your Home Screen first).</p>
+      <p class="reminder-section-copy">A push notification from this site, once a day. Works even when Caseboard isn&rsquo;t open on most browsers. On iPhone, add the site to your Home Screen first.</p>
       <button type="button" class="primary" id="pushEnableBtn">Enable browser reminders</button>
       <p class="reminder-status" id="pushStatusEl"></p>
     </div>
 
     <div class="reminder-section">
       <div class="reminder-section-title">Email</div>
-      <p class="reminder-section-copy">A short daily email with a link to that day&rsquo;s case.</p>
-      <form id="emailSignupForm" class="reminder-email-form">
-        <input type="email" id="reminderEmailInput" placeholder="you@example.com" required>
-        <button type="submit" class="primary">Email me daily</button>
-      </form>
+      <froobaloo-signup class="froobaloo-signup" id="remindersSignup" game="caseboard" location="reminders"></froobaloo-signup>
       <p class="reminder-status" id="emailStatusEl"></p>
     </div>
   </div>
@@ -1171,16 +1149,14 @@
   //     separate setup notes) and, in the OneSignal dashboard, a daily Automated
   //     Message targeting all subscribers — that's what actually sends the push on a
   //     schedule, no code here does the sending.
-  //   - EMAIL_SIGNUP_ENDPOINT: the /exec URL of a Google Apps Script deployed as a
-  //     web app (see the separate caseboard-reminders.gs file) that appends signups
-  //     to a sheet and, via its own time-driven trigger, emails them daily.
+  // Email reminders use the Froobaloo daily email (Kit), through <froobaloo-signup> from
+  // /kit/froobaloo.js, same as the result popup and the other games. The old Apps Script
+  // list (caseboard-reminders.gs) no longer takes signups from this page.
   // Neither of these external calls will work from inside a sandboxed preview (e.g. a
   // Claude-hosted artifact) — only from the real published site — since both are
   // outbound requests to another domain.
   var ONESIGNAL_APP_ID = '173418d5-98d5-42e0-8624-ea289dab3f1e';
-  var EMAIL_SIGNUP_ENDPOINT = 'https://script.google.com/macros/s/AKfycbywhEd7SRsyU1gmcekJ38g52yKKcKMDNBTw5mJrVFyd1dk31W1Cm2VCUpWP7n-1jRXJuA/exec';
   function isOneSignalConfigured() { return !!ONESIGNAL_APP_ID && ONESIGNAL_APP_ID.indexOf('YOUR-') !== 0; }
-  function isEmailEndpointConfigured() { return !!EMAIL_SIGNUP_ENDPOINT && EMAIL_SIGNUP_ENDPOINT.indexOf('YOUR-') !== 0; }
 
   // ---- Analytics (Amplitude) config ----
   // Unconfigured by default, same pattern as the two reminder integrations above: the
@@ -1195,7 +1171,7 @@
   // real published site can make the outbound request.
   var AMPLITUDE_API_KEY = '6ae928be8b28b6eb768a79b0fdf1fb3f'; // Amplitude project: Froobaloo (split by the game property)
   // Internal build number. Bump on every deploy; shown in the header label and sent as "build".
-  var BUILD_NUMBER = 42;
+  var BUILD_NUMBER = 43;
   var BUILD = 'b' + BUILD_NUMBER;
   function isAmplitudeConfigured() { return !!AMPLITUDE_API_KEY && AMPLITUDE_API_KEY.indexOf('YOUR-') !== 0; }
 
@@ -1302,8 +1278,6 @@
   var remindersCloseBtn = document.getElementById('remindersCloseBtn');
   var pushEnableBtn = document.getElementById('pushEnableBtn');
   var pushStatusEl = document.getElementById('pushStatusEl');
-  var emailSignupForm = document.getElementById('emailSignupForm');
-  var reminderEmailInput = document.getElementById('reminderEmailInput');
   var emailStatusEl = document.getElementById('emailStatusEl');
   var confirmModal = document.getElementById('confirmModal');
   var confirmHeader = document.getElementById('confirmHeader');
@@ -2333,7 +2307,6 @@
 
   // ---- Daily reminders (both opt-in, independent of each other) ----
 
-  var EMAIL_OPTIN_KEY = 'caseboard_email_optin';
   // Loaded once, lazily, the first time the Reminders modal is actually opened — no
   // point paying for the OneSignal script on every visit when most people never touch
   // this modal, and it's meaningless to load it at all before an App ID is set.
@@ -2353,14 +2326,14 @@
       }).then(function () {
         refreshPushStatus();
       }).catch(function () {
-        pushStatusEl.textContent = 'Couldn’t reach the notification service — try again later.';
+        pushStatusEl.textContent = 'Couldn’t reach the notification service. Try again later.';
       });
     });
     var s = document.createElement('script');
     s.src = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
     s.defer = true;
     s.onerror = function () {
-      pushStatusEl.textContent = 'Couldn’t reach the notification service — try again later.';
+      pushStatusEl.textContent = 'Couldn’t reach the notification service. Try again later.';
     };
     document.head.appendChild(s);
   }
@@ -2377,7 +2350,7 @@
     }
     var subscribed = !!(OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optedIn);
     pushStatusEl.textContent = subscribed
-      ? 'You’re subscribed — you’ll get a push when a new case opens.'
+      ? 'You’re subscribed. You’ll get a push when a new case opens.'
       : 'Tap the button above to allow notifications from this site.';
     pushEnableBtn.textContent = subscribed ? 'Notifications enabled' : 'Enable browser reminders';
     pushEnableBtn.disabled = subscribed;
@@ -2395,18 +2368,11 @@
       if (typeof OneSignal !== 'undefined') refreshPushStatus();
     }
 
-    if (!isEmailEndpointConfigured()) {
-      emailStatusEl.textContent = 'Email reminders aren’t set up on this build yet.';
-    } else {
-      var savedEmail = null;
-      try { savedEmail = localStorage.getItem(EMAIL_OPTIN_KEY); } catch (e) { /* ignore */ }
-      if (savedEmail) {
-        reminderEmailInput.value = savedEmail;
-        emailStatusEl.textContent = 'Signed up as ' + savedEmail + '.';
-      } else {
-        emailStatusEl.textContent = '';
-      }
-    }
+    // The kit hides its signup box once this browser has signed up on any froobaloo.com
+    // page, so say so here instead of leaving an empty Email section.
+    var kitDone = false;
+    try { kitDone = localStorage.getItem('froobaloo_email_signup_v1') === 'done'; } catch (e) { /* ignore */ }
+    emailStatusEl.textContent = kitDone ? 'You’re on the daily Froobaloo email. Look for it each morning.' : '';
     remindersModal.showModal();
   }
 
@@ -2418,32 +2384,6 @@
     if (!isOneSignalConfigured() || typeof OneSignal === 'undefined') return;
     OneSignal.Notifications.requestPermission().then(function () {
       refreshPushStatus();
-    });
-  });
-
-  emailSignupForm.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var email = reminderEmailInput.value.trim();
-    if (!email) return;
-    if (!isEmailEndpointConfigured()) {
-      emailStatusEl.textContent = 'Email reminders aren’t set up on this build yet.';
-      return;
-    }
-    emailStatusEl.textContent = 'Signing you up…';
-    fetch(EMAIL_SIGNUP_ENDPOINT, {
-      method: 'POST',
-      // Apps Script web apps don't send back CORS headers a cross-origin fetch can
-      // read, and a JSON content-type would trigger a CORS preflight Apps Script can't
-      // answer either — 'no-cors' + a plain-text body still delivers the POST, we just
-      // never see the response, which is fine since there's nothing to react to here.
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ email: email })
-    }).then(function () {
-      emailStatusEl.textContent = 'You’re signed up! Look for a daily email once a new case opens.';
-      try { localStorage.setItem(EMAIL_OPTIN_KEY, email); } catch (e) { /* ignore */ }
-    }).catch(function () {
-      emailStatusEl.textContent = 'Something went wrong — please try again.';
     });
   });
 
