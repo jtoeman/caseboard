@@ -1171,7 +1171,7 @@
   // real published site can make the outbound request.
   var AMPLITUDE_API_KEY = '6ae928be8b28b6eb768a79b0fdf1fb3f'; // Amplitude project: Froobaloo (split by the game property)
   // Internal build number. Bump on every deploy; shown in the header label and sent as "build".
-  var BUILD_NUMBER = 43;
+  var BUILD_NUMBER = 44;
   var BUILD = 'b' + BUILD_NUMBER;
   function isAmplitudeConfigured() { return !!AMPLITUDE_API_KEY && AMPLITUDE_API_KEY.indexOf('YOUR-') !== 0; }
 
@@ -1629,7 +1629,7 @@
   var ANALYTICS_EVENTS = {
     'Started Case': 1, 'Tapped Tile': 1, 'Proceeded Early': 1, 'Cleared Case': 1,
     'Copied Result': 1, 'Restarted Case': 1, 'Opened Tutorial': 1, 'Completed Tutorial': 1,
-    'Opened Archives': 1, 'Opened Reminders': 1, 'Share Clicked': 1,
+    'Opened Archives': 1, 'Opened Reminders': 1, 'Share Tapped': 1, 'Share Completed': 1,
     'Next Game Clicked': 1, 'Arrived From Game': 1, 'Email Signup Submitted': 1,
     'Game Loaded': 1, 'Game Completed': 1
   };
@@ -2523,15 +2523,20 @@
   if (navigator.share) shareBtn.textContent = 'Share spoiler-free result';
   shareBtn.addEventListener('click', function () {
     // Fired on the press (native share sheet or copy), not only when the sheet succeeds.
-    trackStandard_('Share Clicked', { score: computeTally().score });
+    var shareProps = { score: computeTally().score };
+    trackStandard_('Share Tapped', shareProps);
     var copy = function () {
       copyShareText(function (ok, text) {
         track('Copied Result', { copied: ok });
+        if (ok) trackStandard_('Share Completed', Object.assign({ method: 'clipboard' }, shareProps));
         toastEl.textContent = ok ? 'Copied to clipboard.' : text;
       });
     };
     if (navigator.share) {
-      navigator.share({ text: buildShareText() }).then(function () {}, function (err) {
+      navigator.share({ text: buildShareText() }).then(function () {
+        // The sheet closed without a cancel. We can't tell if a message was sent.
+        trackStandard_('Share Completed', Object.assign({ method: 'share_sheet' }, shareProps));
+      }, function (err) {
         if (!err || err.name !== 'AbortError') copy();
       });
       return;
