@@ -24,3 +24,9 @@ address only redirects to froobaloo.com. You can also open `index.html` directly
 - Two words on the board are double-cost — guessing one wrong counts as two misses.
 - Score = clues used + 1 per miss + 2 per double-cost miss. Lower is better, par is the
   number of opening clues.
+- While a case is in progress the screen shows only the game: the header buttons, Froobaloo
+  badge and case/build label come back once the case is cleared.
+- Correct answers show green.
+- Owner test variant: add `?select=1` to the URL to pick all of a clue's answers at once and
+  tap Submit (picks must equal the clue's unfound answers). Scoring is unchanged and the
+  turn ends on Submit. Not linked anywhere; it saves its run under its own key.

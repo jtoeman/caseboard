@@ -15,6 +15,8 @@
     --accent: #a8752f;
     --accent-bg: #d9a44e;
     --accent-ink: #221704;
+    --hit-bg: #6aa86b;
+    --hit-ink: #0d2410;
     --miss: #93372c;
     --miss-bg: #c26e5c;
     --miss-ink: #fdf3ee;
@@ -39,6 +41,8 @@
       --accent: #e0ac5a;
       --accent-bg: #e0ac5a;
       --accent-ink: #221704;
+      --hit-bg: #5fae62;
+      --hit-ink: #0b1f0c;
       --miss: #d98871;
       --miss-bg: #a24a3a;
       --miss-ink: #fdf3ee;
@@ -63,6 +67,8 @@
     --accent: #e0ac5a;
     --accent-bg: #e0ac5a;
     --accent-ink: #221704;
+    --hit-bg: #5fae62;
+    --hit-ink: #0b1f0c;
     --miss: #d98871;
     --miss-bg: #a24a3a;
     --miss-ink: #fdf3ee;
@@ -289,7 +295,7 @@
     flex: 0 0 auto;
   }
 
-  .dot.filled { background: var(--accent-bg); }
+  .dot.filled { background: var(--hit-bg); }
   .dot.dot-miss { background: var(--miss-bg); }
   .dot.dot-double { background: var(--double-bg); }
   .dot.dot-skip { background: var(--skip-bg); }
@@ -325,7 +331,7 @@
     white-space: nowrap;
     box-shadow: 0 8px 22px rgba(0,0,0,0.25);
   }
-  .feedback-toast.hit { background: var(--accent-bg); color: var(--accent-ink); }
+  .feedback-toast.hit { background: var(--hit-bg); color: var(--hit-ink); }
   .feedback-toast.miss { background: var(--miss-bg); color: var(--miss-ink); }
   .feedback-toast.miss-double { background: var(--double-bg); color: var(--double-ink); }
 
@@ -384,9 +390,9 @@
   }
 
   .tile.hit {
-    background: var(--accent-bg);
-    border-color: var(--accent-bg);
-    color: var(--accent-ink);
+    background: var(--hit-bg);
+    border-color: var(--hit-bg);
+    color: var(--hit-ink);
     cursor: default;
   }
 
@@ -419,6 +425,17 @@
   }
 
   .tile.disabled { cursor: default; }
+
+  /* Select-all mode (?select=1): a picked tile before Submit. */
+  .tile.selected {
+    background: color-mix(in srgb, var(--ink) 12%, var(--tile));
+    border-color: var(--ink);
+    box-shadow: 0 0 0 2px var(--ink) inset;
+  }
+
+  /* While a case is in progress only the game shows: no header buttons, badge or labels. */
+  body.in-play .eyebrow,
+  body.in-play .head-actions { display: none; }
 
   .tile.current-turn {
     box-shadow: 0 0 0 2px var(--ink) inset;
@@ -605,7 +622,7 @@
     border-radius: 3px;
   }
 
-  .share-sq.sq-hit { background: var(--accent-bg); }
+  .share-sq.sq-hit { background: var(--hit-bg); }
   .share-sq.sq-miss { background: var(--miss-bg); }
   .share-sq.sq-double { background: var(--double-bg); }
   .share-sq.sq-skip { background: var(--skip-bg); }
@@ -1171,7 +1188,7 @@
   // real published site can make the outbound request.
   var AMPLITUDE_API_KEY = '6ae928be8b28b6eb768a79b0fdf1fb3f'; // Amplitude project: Froobaloo (split by the game property)
   // Internal build number. Bump on every deploy; shown in the header label and sent as "build".
-  var BUILD_NUMBER = 44;
+  var BUILD_NUMBER = 45;
   var BUILD = 'b' + BUILD_NUMBER;
   function isAmplitudeConfigured() { return !!AMPLITUDE_API_KEY && AMPLITUDE_API_KEY.indexOf('YOUR-') !== 0; }
 
@@ -1198,6 +1215,13 @@
   // below) rather than the real current daily case — also gates streak recording, same
   // reasoning as PLAYING_ARCHIVE, and swaps the eyebrow label to say so plainly.
   var IS_TEST_PREVIEW = false;
+  // Owner-only test variant, switched on by ?select=1 in the URL. Instead of tapping one
+  // guess at a time, the player picks as many tiles as the clue still has answers and
+  // taps Submit; every pick is scored exactly like a tap (hit, miss, Red Herring) and the
+  // clue's turn ends. Not linked anywhere. Its saved run uses its own storage key.
+  var SELECT_MODE = (function () {
+    try { return new URLSearchParams(location.search).get('select') === '1'; } catch (e) { return false; }
+  })();
 
   var state = null;
 
@@ -1216,7 +1240,8 @@
       openMarks: [],           // guesses made after every scripted clue is used
       over: false,
       streakRecorded: false,   // guards recordWinForStreak_() so a restart/replay never double-counts
-      resultModalShown: false  // guards auto-opening the result modal so it pops up exactly once per win
+      resultModalShown: false, // guards auto-opening the result modal so it pops up exactly once per win
+      selected: []             // SELECT_MODE only: tile indexes picked but not yet submitted
     };
   }
 
@@ -1576,7 +1601,7 @@
   var STREAK_KEY = 'caseboard_streak_v1';
   // Each case's taps (word index) and turn-ends (-1) are saved, so a reload
   // replays them and lands back on the same board, or on "Case cleared".
-  var RUN_KEY_PREFIX = 'caseboard_run_v1_';
+  var RUN_KEY_PREFIX = SELECT_MODE ? 'caseboard_run_select_v1_' : 'caseboard_run_v1_';
   var REPLAY = false;   // true while restoring a saved run: no analytics, no feedback, one render at the end
   var actionLog = [];
   function saveRun_() {
@@ -1600,6 +1625,8 @@
         if (state.over) return;
         if (a === -1) {
           if (state.clueIndex < state.clues.length) { actionLog.push(-1); endTurn(); }
+        } else if (Array.isArray(a)) {
+          if (state.clueIndex < state.clues.length) submitSelection_(a);
         } else if (typeof a === 'number' && WORDS[a]) {
           onTileTap(a);
         }
@@ -1673,6 +1700,7 @@
     try {
       // game and build are set here, in the one place every event passes through.
       var p = { game: 'caseboard', build: BUILD, case_number: CURRENT_CASE_NUMBER, puzzle_date: CURRENT_PUZZLE_DATE, is_archive: PLAYING_ARCHIVE, source: DATA_SOURCE };
+      if (SELECT_MODE) p.mode = 'select';
       if (props) Object.keys(props).forEach(function (k) { p[k] = props[k]; });
       if (amplitudeReady) {
         window.amplitude.track(name, p);
@@ -1783,6 +1811,7 @@
   function updateEyebrowLabel() {
     var bits = [];
     if (IS_TEST_PREVIEW) bits.push('Test Preview');
+    if (SELECT_MODE) bits.push('Select mode');
     else if (PLAYING_ARCHIVE) bits.push('Archive');
     var label = caseLabel_(CURRENT_CASE_NUMBER, CURRENT_THEME);
     if (label) bits.push(label);
@@ -1889,7 +1918,10 @@
       tile.type = 'button';
       tile.textContent = item.w;
       tile.dataset.index = i;
-      tile.addEventListener('click', function () { onTileTap(i); });
+      tile.addEventListener('click', function () {
+        if (SELECT_MODE && state.clueIndex < state.clues.length) toggleSelect_(i);
+        else onTileTap(i);
+      });
       boardEl.appendChild(tile);
     });
   }
@@ -1963,7 +1995,9 @@
       } else {
         clueIndexLabel.textContent = 'Opening Round ' + (state.clueIndex + 1) + ' of ' + STARTING_CLUES.length;
       }
-      turnCaption.textContent = state.guessesThisTurn + ' / ' + turnBudget(clue) + ' guesses this turn';
+      turnCaption.textContent = SELECT_MODE
+        ? state.selected.length + ' / ' + selectTarget_() + ' selected'
+        : state.guessesThisTurn + ' / ' + turnBudget(clue) + ' guesses this turn';
       signature = 'clue:' + state.clueIndex;
     } else {
       clueTextEl.textContent = 'NO CLUES LEFT — GUESS FREELY';
@@ -1988,7 +2022,8 @@
     Array.prototype.forEach.call(boardEl.children, function (tile, i) {
       var item = WORDS[i];
       var mark = state.revealed[item.w];
-      tile.classList.remove('hit', 'miss', 'miss-double', 'disabled', 'current-turn');
+      tile.classList.remove('hit', 'miss', 'miss-double', 'disabled', 'current-turn', 'selected');
+      if (!mark && state.selected.indexOf(i) !== -1) tile.classList.add('selected');
       if (mark === 'hit') {
         tile.classList.add('hit', 'disabled');
       } else if (mark === 'double') {
@@ -2003,7 +2038,15 @@
       }
     });
 
-    passBtn.disabled = state.over || outOfClues;
+    if (SELECT_MODE) {
+      var need = (state.over || outOfClues) ? 0 : selectTarget_();
+      passBtn.textContent = need === 0 && !state.over && !outOfClues ? 'Next clue' : 'Submit';
+      passBtn.disabled = state.over || outOfClues || state.selected.length !== need;
+    } else {
+      passBtn.disabled = state.over || outOfClues;
+    }
+    // Only the game shows while a case is in progress (see body.in-play in the CSS).
+    document.body.classList.toggle('in-play', !state.over);
     dotsRowEl.hidden = state.over;
     headerShareRowEl.hidden = !state.over;
     historyLabelEl.hidden = (state.turnLog.length === 0 && state.openMarks.length === 0);
@@ -2438,6 +2481,54 @@
     }
   }
 
+  // SELECT_MODE: how many tiles the current clue wants picked. Answers already found
+  // (for example tapped early under another clue) don't count, so an opening clue of 3
+  // with one word already found asks for 2. A follow-up clue always asks for 1.
+  function selectTarget_() {
+    var clue = state.clues[state.clueIndex];
+    if (!clue) return 0;
+    if (clue.words) {
+      return clue.words.filter(function (w) { return state.revealed[w] !== 'hit'; }).length;
+    }
+    return clue.count;
+  }
+
+  function toggleSelect_(i) {
+    if (state.over) return;
+    if (state.revealed[WORDS[i].w]) return;
+    var at = state.selected.indexOf(i);
+    if (at !== -1) state.selected.splice(at, 1);
+    else if (state.selected.length < selectTarget_()) state.selected.push(i);
+    render();
+  }
+
+  // Scores every picked tile exactly as a tap would (no bonus-guess rule: one submission
+  // per clue), then ends the clue's turn. Saved as one array entry in the run log.
+  function submitSelection_(indices) {
+    var clue = state.clues[state.clueIndex];
+    var hits = 0, worst = null;
+    indices.forEach(function (i) {
+      var item = WORDS[i];
+      if (!item || state.revealed[item.w]) return;
+      var mark = item.type === 'target' ? 'hit' : item.type === 'double' ? 'double' : 'miss';
+      state.revealed[item.w] = mark;
+      state.currentMarks.push(mark);
+      state.currentTurnWords.push(item.w);
+      state.guessesThisTurn += 1;
+      if (mark === 'hit') { state.foundCount += 1; hits += 1; }
+      else if (mark === 'double' || !worst) worst = mark;
+      if (!REPLAY) track('Tapped Tile', {
+        result: mark === 'double' ? 'red_herring' : mark,
+        round: state.clueIndex >= STARTING_CLUES.length ? 'followup' : 'opening',
+        clue_label: clue ? clue.label : null
+      });
+    });
+    state.selected = [];
+    endTurn();
+    if (!REPLAY) showFeedback(worst === 'double' ? 'miss-double' : worst ? 'miss' : 'hit');
+    return hits;
+  }
+
   function onTileTap(i) {
     if (state.over) return;
     var item = WORDS[i];
@@ -2559,6 +2650,16 @@
     if (state.over) return;
     var outOfClues = state.clueIndex >= state.clues.length;
     if (outOfClues) return;
+    if (SELECT_MODE) {
+      if (state.selected.length !== selectTarget_()) return;
+      var picks = state.selected.slice();
+      // An empty pick (every answer for this clue was already found) just moves on.
+      actionLog.push(picks.length ? picks : -1);
+      saveRun_();
+      if (picks.length) submitSelection_(picks); else { state.selected = []; endTurn(); }
+      render();
+      return;
+    }
     var clue = state.clues[state.clueIndex];
     var remaining = turnBudget(clue) - state.guessesThisTurn;
     if (remaining > 0) {
