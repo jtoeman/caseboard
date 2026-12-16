@@ -26,6 +26,7 @@ address only redirects to froobaloo.com. You can also open `index.html` directly
   number of opening clues.
 - While a case is in progress the screen shows only the game: the header buttons, Froobaloo
   badge and case/build label come back once the case is cleared.
+- The How to play tutorial does not open on its own for new players.
 - Correct answers show green.
 - Owner test variant: add `?select=1` to the URL to pick all of a clue's answers at once and
   tap Submit (picks must equal the clue's unfound answers). Scoring is unchanged and the

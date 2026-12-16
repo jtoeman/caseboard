@@ -1188,7 +1188,7 @@
   // real published site can make the outbound request.
   var AMPLITUDE_API_KEY = '6ae928be8b28b6eb768a79b0fdf1fb3f'; // Amplitude project: Froobaloo (split by the game property)
   // Internal build number. Bump on every deploy; shown in the header label and sent as "build".
-  var BUILD_NUMBER = 45;
+  var BUILD_NUMBER = 46;
   var BUILD = 'b' + BUILD_NUMBER;
   function isAmplitudeConfigured() { return !!AMPLITUDE_API_KEY && AMPLITUDE_API_KEY.indexOf('YOUR-') !== 0; }
 
@@ -2212,8 +2212,11 @@
 
   // Only the first puzzle start of a page load can auto-open it, and a ?testdate
   // preview never does.
+  // Owner decision 2026-12-16: the tutorial no longer opens on its own, so a case in
+  // progress shows only the game. It is reached from How to play after a case is cleared.
+  var TUTORIAL_AUTO_OPEN = false;
   function maybeAutoShowTutorial_(isTestPreview) {
-    if (tutorialAutoChecked) return;
+    if (!TUTORIAL_AUTO_OPEN || tutorialAutoChecked) return;
     tutorialAutoChecked = true;
     if (isTestPreview || !shouldAutoShowTutorial_()) return;
     openHelpModal(true);
