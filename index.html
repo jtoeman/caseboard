@@ -433,6 +433,20 @@
     box-shadow: 0 0 0 2px var(--ink) inset;
   }
 
+  /* Select-all mode's Submit: a big, easy thumb target that turns amber once ready. */
+  #passBtn.submit-big {
+    width: 100%;
+    max-width: 320px;
+    padding: 14px 20px;
+    font-size: 18px;
+    border-radius: 10px;
+  }
+  #passBtn.submit-big:not(:disabled) {
+    background: var(--accent-bg);
+    color: var(--accent-ink);
+    border-color: var(--accent-bg);
+  }
+
   /* While a case is in progress only the game shows: no header buttons, badge or labels. */
   body.in-play .eyebrow,
   body.in-play .head-actions { display: none; }
@@ -1188,7 +1202,7 @@
   // real published site can make the outbound request.
   var AMPLITUDE_API_KEY = '6ae928be8b28b6eb768a79b0fdf1fb3f'; // Amplitude project: Froobaloo (split by the game property)
   // Internal build number. Bump on every deploy; shown in the header label and sent as "build".
-  var BUILD_NUMBER = 46;
+  var BUILD_NUMBER = 47;
   var BUILD = 'b' + BUILD_NUMBER;
   function isAmplitudeConfigured() { return !!AMPLITUDE_API_KEY && AMPLITUDE_API_KEY.indexOf('YOUR-') !== 0; }
 
@@ -2040,7 +2054,10 @@
 
     if (SELECT_MODE) {
       var need = (state.over || outOfClues) ? 0 : selectTarget_();
-      passBtn.textContent = need === 0 && !state.over && !outOfClues ? 'Next clue' : 'Submit';
+      passBtn.classList.add('submit-big');
+      passBtn.textContent = need === 0 && !state.over && !outOfClues
+        ? 'Next clue'
+        : 'Submit (' + state.selected.length + '/' + need + ')';
       passBtn.disabled = state.over || outOfClues || state.selected.length !== need;
     } else {
       passBtn.disabled = state.over || outOfClues;
